@@ -5,14 +5,10 @@ import {
   useAccount,
   useConnect,
   useDisconnect,
-  useReadContract,
   useWriteContract,
 } from 'wagmi';
 import { injected } from 'wagmi/connectors';
 
-// ==============================
-// CONFIG
-// ==============================
 const CONTRACT_ADDRESS = '0xf4f1e41a50dbf0927beed5c062d54bceb951676f';
 
 const SIMPLE_STORAGE_ABI = [
@@ -32,38 +28,51 @@ const SIMPLE_STORAGE_ABI = [
   },
 ] as const;
 
+const BACKEND_URL = process.env.NEXT_PUBLIC_BACKEND_URL;
+
 export default function Page() {
   const { address, isConnected } = useAccount();
   const { connect, isPending: isConnecting } = useConnect();
   const { disconnect } = useDisconnect();
+  const { writeContract, isPending: isWriting } = useWriteContract();
 
   const [inputValue, setInputValue] = useState('');
   const [mounted, setMounted] = useState(false);
+  const [backendValue, setBackendValue] = useState<string>('...');
+  const [loadingValue, setLoadingValue] = useState(true);
+
+  useEffect(() => setMounted(true), []);
+
+  const fetchBackendValue = async () => {
+    try {
+      setLoadingValue(true);
+      const res = await fetch(`${BACKEND_URL}/blockchain/value`, {
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      setBackendValue(data.value);
+    } catch {
+      setBackendValue('error');
+    } finally {
+      setLoadingValue(false);
+    }
+  };
 
   useEffect(() => {
-    setMounted(true);
+    if (BACKEND_URL) fetchBackendValue();
   }, []);
-
-  const {
-    data: value,
-    isLoading: isReading,
-    refetch,
-  } = useReadContract({
-    address: CONTRACT_ADDRESS as `0x${string}`,
-    abi: SIMPLE_STORAGE_ABI,
-    functionName: 'getValue',
-  });
-
-  const { writeContract, isPending: isWriting } = useWriteContract();
 
   const handleSetValue = () => {
     if (!inputValue) return;
+
     writeContract({
       address: CONTRACT_ADDRESS as `0x${string}`,
       abi: SIMPLE_STORAGE_ABI,
       functionName: 'setValue',
       args: [BigInt(inputValue)],
     });
+
+    setTimeout(fetchBackendValue, 3000);
   };
 
   const shortenAddress = (addr: string) =>
@@ -72,162 +81,221 @@ export default function Page() {
   if (!mounted) return null;
 
   return (
-    <div
-      style={{
-        maxWidth: 1200,
-        margin: '0 auto',
-        padding: '40px 24px',
-      }}
-    >
-      {/* ================= HEADER ================= */}
-      <header
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 32,
-        }}
-      >
+    <div style={styles.page}>
+      {/* HEADER */}
+      <header style={styles.header}>
         <div>
-          <h1 style={{ fontSize: 28, letterSpacing: 2 }}>
-            ❄️ AVALANCHE dAPP
-          </h1>
-          <p style={{ opacity: 0.7 }}>
-            Next.js · Wagmi · Avalanche Fuji
+          <h1 style={styles.title}>❄ Avalanche dApp</h1>
+          <p style={styles.subtitle}>
+            Backend API · Wallet · Avalanche Fuji
           </p>
         </div>
 
         {!isConnected ? (
           <button
+            style={styles.primaryButton}
             onClick={() => connect({ connector: injected() })}
             disabled={isConnecting}
           >
             {isConnecting ? 'CONNECTING...' : 'CONNECT WALLET'}
           </button>
         ) : (
-          <button onClick={() => disconnect()}>
+          <button style={styles.secondaryButton} onClick={disconnect}>
             DISCONNECT
           </button>
         )}
       </header>
 
-      {/* ================= MAIN GRID ================= */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 2fr',
-          gap: 24,
-        }}
-      >
-        {/* ================= LEFT PANEL ================= */}
-        <section className="card">
-          <h3 style={{ marginBottom: 16 }}>🔐 Wallet Info</h3>
+      {/* MAIN */}
+      <div style={styles.grid}>
+        {/* WALLET CARD */}
+        <div style={styles.card}>
+          <h3 style={styles.cardTitle}>Wallet Info</h3>
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              marginBottom: 12,
-            }}
-          >
+          <div style={styles.row}>
             <span>Status</span>
             <span
               style={{
-                padding: '4px 12px',
-                borderRadius: 20,
-                fontSize: 12,
-                background: isConnected
-                  ? 'rgba(76, 209, 55, 0.2)'
-                  : 'rgba(255,255,255,0.1)',
-                color: isConnected ? '#4cd137' : '#ccc',
+                ...styles.badge,
+                background: isConnected ? '#1dd1a1' : '#576574',
               }}
             >
               {isConnected ? 'CONNECTED' : 'OFFLINE'}
             </span>
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              marginBottom: 20,
-            }}
-          >
+          <div style={styles.row}>
             <span>Address</span>
-            <span style={{ fontFamily: 'monospace', fontSize: 13 }}>
+            <span style={styles.mono}>
               {isConnected && address ? shortenAddress(address) : '-'}
             </span>
           </div>
 
-          <hr style={{ opacity: 0.2 }} />
+          <hr style={styles.divider} />
 
-          <div style={{ marginTop: 16 }}>
-            <p style={{ opacity: 0.6 }}>SYSTEM USER</p>
-            <p style={{ fontWeight: 'bold' }}>RAFLI FADHILAH</p>
-            <p>NIM: 231011400460</p>
-          </div>
-        </section>
+          <p style={styles.small}>SYSTEM USER</p>
+          <strong>RAFLI FADHILAH</strong>
+          <p>NIM: 231011400460</p>
+        </div>
 
-        {/* ================= RIGHT PANEL ================= */}
-        <section className="card">
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
-              gap: 24,
-              alignItems: 'center',
-            }}
-          >
+        {/* CONTRACT CARD */}
+        <div style={styles.card}>
+          <div style={styles.contractGrid}>
             {/* READ */}
             <div>
-              <p style={{ opacity: 0.7 }}>📖 CONTRACT VALUE</p>
-              <div
-                style={{
-                  fontSize: 42,
-                  fontWeight: 'bold',
-                  margin: '8px 0',
-                }}
-              >
-                {isReading ? '...' : value?.toString() || '0'}
+              <p style={styles.small}>Contract Value</p>
+              <div style={styles.value}>
+                {loadingValue ? '...' : backendValue}
               </div>
-              <button onClick={() => refetch()}>
-                REFRESH
+              <button
+                style={styles.secondaryButton}
+                onClick={fetchBackendValue}
+              >
+                Refresh
               </button>
             </div>
 
             {/* WRITE */}
             <div>
-              <p style={{ opacity: 0.7 }}>✍️ UPDATE VALUE</p>
+              <p style={styles.small}>Update Value</p>
               <input
                 type="number"
-                placeholder="New value"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                style={{ marginBottom: 8, width: '100%' }}
+                placeholder="Enter new value"
+                style={styles.input}
               />
               <button
+                style={styles.primaryButton}
+                disabled={!isConnected || isWriting}
                 onClick={handleSetValue}
-                disabled={isWriting || !isConnected}
-                style={{ width: '100%' }}
               >
                 {isWriting ? 'SENDING TX...' : 'SET VALUE'}
               </button>
             </div>
           </div>
-        </section>
+        </div>
       </div>
 
-      {/* ================= FOOTER ================= */}
-      <p
-        style={{
-          marginTop: 32,
-          fontSize: 12,
-          opacity: 0.4,
-          textAlign: 'center',
-        }}
-      >
-        Smart Contract = Single Source of Truth · Avalanche Fuji
-      </p>
+      <footer style={styles.footer}>
+        READ via Backend · WRITE via Wallet · Smart Contract = Source of Truth
+      </footer>
     </div>
   );
 }
+
+/* ================= STYLES ================= */
+
+const styles: Record<string, React.CSSProperties> = {
+  page: {
+    minHeight: '100vh',
+    background:
+      'radial-gradient(circle at top, #1e272e, #0f1115)',
+    color: '#fff',
+    padding: '40px 24px',
+    fontFamily: 'Inter, system-ui',
+  },
+  header: {
+    maxWidth: 1200,
+    margin: '0 auto 40px',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 32,
+    letterSpacing: 1,
+  },
+  subtitle: {
+    opacity: 0.6,
+    fontSize: 14,
+  },
+  grid: {
+    maxWidth: 1200,
+    margin: '0 auto',
+    display: 'grid',
+    gridTemplateColumns: '1fr 2fr',
+    gap: 24,
+  },
+  card: {
+    background: 'rgba(255,255,255,0.05)',
+    backdropFilter: 'blur(12px)',
+    borderRadius: 16,
+    padding: 24,
+    boxShadow: '0 10px 30px rgba(0,0,0,0.3)',
+  },
+  cardTitle: {
+    marginBottom: 16,
+    fontSize: 18,
+  },
+  row: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  badge: {
+    padding: '4px 12px',
+    borderRadius: 12,
+    fontSize: 12,
+    fontWeight: 600,
+  },
+  mono: {
+    fontFamily: 'monospace',
+    fontSize: 13,
+  },
+  divider: {
+    border: 'none',
+    height: 1,
+    background: 'rgba(255,255,255,0.1)',
+    margin: '16px 0',
+  },
+  contractGrid: {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: 24,
+    alignItems: 'center',
+  },
+  value: {
+    fontSize: 48,
+    fontWeight: 700,
+    margin: '8px 0 16px',
+  },
+  input: {
+    width: '100%',
+    padding: '12px',
+    borderRadius: 10,
+    border: 'none',
+    marginBottom: 12,
+    background: 'rgba(255,255,255,0.1)',
+    color: '#fff',
+    outline: 'none',
+  },
+  primaryButton: {
+    width: '100%',
+    padding: '12px',
+    borderRadius: 12,
+    border: 'none',
+    background: 'linear-gradient(135deg, #54a0ff, #5f27cd)',
+    color: '#fff',
+    fontWeight: 600,
+    cursor: 'pointer',
+  },
+  secondaryButton: {
+    padding: '10px 16px',
+    borderRadius: 12,
+    border: '1px solid rgba(255,255,255,0.2)',
+    background: 'transparent',
+    color: '#fff',
+    cursor: 'pointer',
+  },
+  small: {
+    fontSize: 12,
+    opacity: 0.6,
+  },
+  footer: {
+    marginTop: 48,
+    textAlign: 'center',
+    fontSize: 12,
+    opacity: 0.4,
+  },
+};

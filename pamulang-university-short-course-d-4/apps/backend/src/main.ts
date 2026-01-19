@@ -5,18 +5,37 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // ================================
+  // CORS (WAJIB UNTUK NEXT.JS)
+  // ================================
+  app.enableCors({
+    origin: 'http://localhost:3000', // frontend Next.js
+    methods: ['GET', 'POST'],
+    credentials: true,
+  });
+
+  // ================================
+  // SWAGGER
+  // ================================
   const config = new DocumentBuilder()
     .setTitle('Simple Storage dApp API')
     .setDescription('The Simple Storage dApp API description')
     .setVersion('1.0')
     .addTag('simple-storage')
     .build();
-  const documentFactory = () => SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('documentation', app, documentFactory);
 
-  await app.listen(process.env.PORT ?? 3000);
+  const document = SwaggerModule.createDocument(app, config);
+  SwaggerModule.setup('documentation', app, document);
+
+  // ================================
+  // LISTEN PORT
+  // ================================
+  await app.listen(process.env.PORT ?? 3001);
+
+  console.log('🚀 Backend running on http://localhost:3001');
 }
+
 bootstrap().catch((error) => {
-  console.error('Error during application bootstrap:', error);
+  console.error('❌ Error during application bootstrap:', error);
   process.exit(1);
 });

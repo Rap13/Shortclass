@@ -1,4 +1,8 @@
-import { Injectable, InternalServerErrorException, ServiceUnavailableException } from "@nestjs/common";
+import {
+  Injectable,
+  InternalServerErrorException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { createPublicClient, http } from "viem";
 import { avalancheFuji } from "viem/chains";
 import { SIMPLE_STORAGE_ABI } from "./simple-storage.abi";
@@ -16,18 +20,27 @@ export class BlockchainService {
       }),
     });
 
-    // GANTI dengan address hasil deploy Day 2 Anda
-    this.contractAddress = "0xf4f1e41a50dbf0927beed5c062d54bceb951676f"; 
+    // GANTI dengan address hasil deploy kamu
+    this.contractAddress = "0xf4f1e41a50dbf0927beed5c062d54bceb951676f";
   }
 
   private handleRpcError(error: any): never {
     const message = error?.message?.toLowerCase() || "";
+
     if (message.includes("timeout")) {
-      throw new ServiceUnavailableException("RPC timeout. Silakan coba lagi nanti.");
+      throw new ServiceUnavailableException(
+        "RPC timeout. Silakan coba lagi nanti."
+      );
     }
-    throw new InternalServerErrorException("Terjadi kesalahan membaca blockchain.");
+
+    throw new InternalServerErrorException(
+      "Terjadi kesalahan membaca blockchain."
+    );
   }
 
+  // ============================
+  // READ VALUE (WAJIB)
+  // ============================
   async getLatestValue() {
     try {
       const value = await this.client.readContract({
@@ -35,22 +48,30 @@ export class BlockchainService {
         abi: SIMPLE_STORAGE_ABI,
         functionName: "getValue",
       });
+
       return { value: value.toString() };
     } catch (error) {
       this.handleRpcError(error);
     }
   }
 
+  // ============================
+  // READ EVENTS (OPTIONAL, AMAN)
+  // ============================
   async getValueUpdatedEvents() {
     try {
+      const latestBlock = await this.client.getBlockNumber();
+
       const events = await this.client.getLogs({
         address: this.contractAddress,
         event: {
           type: "event",
           name: "ValueUpdated",
-          inputs: [{ name: "newValue", type: "uint256", indexed: false }],
+          inputs: [
+            { name: "newValue", type: "uint256", indexed: false },
+          ],
         },
-        fromBlock: 0n, // Speaker demo (jelaskan ini anti-pattern)
+        fromBlock: latestBlock - 5_000n, // ✅ RPC friendly
         toBlock: "latest",
       });
 
@@ -60,7 +81,9 @@ export class BlockchainService {
         txHash: event.transactionHash,
       }));
     } catch (error) {
-      this.handleRpcError(error);
+      // 🔥 EVENTS TIDAK BOLEH BIKIN API GAGAL
+      console.error("getValueUpdatedEvents error:", error);
+      return [];
     }
   }
 }
